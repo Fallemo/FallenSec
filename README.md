@@ -6,13 +6,27 @@ See every connection your PC makes on a live world map, cut any app off the inte
 
 > The interface is available in **English** and **Romanian** (it follows the Windows language and can be changed in Settings).
 
+![The live connection map](docs/screenshots/map.png)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/history.png" alt="History: traffic over time and by month"></td>
+    <td><img src="docs/screenshots/rules.png" alt="Rules: block an app, or a whole folder"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>History, kept forever, with a by-month summary</sub></td>
+    <td align="center"><sub>Rules, including blocking a whole folder</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Live map** of all connections, with animated arcs from your location to each destination. Click a point to see details or block it.
 - **Apps**: per-program download/upload speed, connections and countries, plus an **Internet ON/OFF** switch. Turning an app off also cuts its connections that are already open.
 - **Connections**: process, ports, domain, IP, city, country, state and speed.
 - **Rules** per app or for the whole PC: domain (subdomains included), IP / CIDR / range, country, ports, protocol and direction.
-- **History**: traffic charts, plus the top apps, countries, destinations and ports, and an event log.
+- **Block a whole folder**: every program (.exe) in a folder and its subfolders loses internet access, and programs that appear in it later are blocked automatically. Handy for an unzipped tool you do not trust.
+- **History**: traffic charts from one hour up to everything ever recorded, a by-month summary, the top apps, countries, destinations and ports, and an event log. It is kept forever by default, and stays small because old data is compacted.
 - **Panic button**: blocks all internet traffic while the local network keeps working.
 - Notification when an app goes online for the first time.
 - **Built-in updates**: checks GitHub Releases, shows what's new and updates itself with one click (SHA-256 verified, automatic rollback on failure).
