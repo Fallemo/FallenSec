@@ -8,7 +8,7 @@ namespace FallenSec.Core;
 
 public static class AppInfoConst
 {
-    public const string Version = "1.5";
+    public const string Version = "1.6";
     public const string Copyright = "© 2026 Fallen";
 }
 
@@ -102,6 +102,8 @@ public sealed class Settings
     public bool CloseToTray { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
     public string BlockEngine { get; set; } = "wfp";
+    /// <summary>true = sliderul taie doar internetul și lasă rețeaua locală (LAN) permisă; false = taie tot.</summary>
+    public bool BlockKeepsLan { get; set; }
     public bool TrayHintShown { get; set; }
     public bool NotifyNewApps { get; set; } = true;
     public bool ShowLan { get; set; } = true;

@@ -22,6 +22,12 @@ if (EN) {
 }
 
 const CHANGELOG = [
+  { v: '1.6', d: '05.12.2026', items: [
+    ['Blocare „doar internet”: poți tăia internetul unei aplicații și lăsa rețeaua locală (LAN) permisă – util pentru programele care își caută licența pe un server din rețea', 'Internet-only blocking: you can cut an app off the internet and leave the local network (LAN) open – handy for programs that look for their license on a server in your network'],
+    ['Lângă sliderul fiecărei aplicații blocate apare eticheta „doar internet” / „tot blocat”; un click o schimbă, fără să deblochezi aplicația', 'Next to the switch of every blocked app there is a “internet only” / “all blocked” label; one click switches it, without unblocking the app'],
+    ['Setări → Blocare: alegi ce face sliderul implicit („Taie tot” sau „Doar internetul”); regulile pe folder și regulile detaliate fără destinație au aceeași opțiune', 'Settings → Blocking: choose what the switch does by default (“Cut everything” or “Internet only”); folder rules and detailed rules without a destination have the same option'],
+    ['Modul „doar internet” taie numai adresele publice; conexiunile deja deschise către rețeaua locală nu mai sunt întrerupte', 'Internet-only mode cuts public addresses only; already open connections to the local network are no longer interrupted'],
+  ]},
   { v: '1.5', d: '26.11.2026', items: [
     ['Blocare pe folder: alegi un folder (de ex. un program dezarhivat) și toate programele .exe din el și din subfoldere pierd internetul, intrare și ieșire (Reguli → „Blochează un folder”)', 'Folder blocking: pick a folder (e.g. an unzipped program) and every .exe in it and its subfolders loses internet access, inbound and outbound (Rules → “Block a folder”)'],
     ['Un program nou apărut în folder este blocat automat, în cel mult 30 de secunde', 'A program that appears in the folder later is blocked automatically within 30 seconds'],
@@ -97,7 +103,7 @@ const SVG = {
 
 const S = {
   apps: [], appMap: new Map(), conns: [], frozen: null, status: {}, home: null, hist: [], up: 0, down: 0,
-  rules: [], settings: {}, version: '1.5', view: 'map', icons: new Map(), expanded: new Set(),
+  rules: [], settings: {}, version: '1.6', view: 'map', icons: new Map(), expanded: new Set(),
   mapSel: null, mapApp: null, appFilter: 'all', appSort: { k: 'rate', d: -1 }, connProto: 'all', connNet: 'all', connSort: { k: 'down', d: -1 },
   histHours: 24, histApp: '', history: null, appList: [],
   update: null, updDismissed: null,
@@ -305,7 +311,7 @@ function renderApps() {
       <td class="r dn">${rateCell(a.down, maxD, 'dn')}</td>
       <td class="r up">${rateCell(a.up, maxU, 'up')}</td>
       <td class="r">${fmtB(a.totUp + a.totDown)}</td>
-      <td class="c">${switchHtml(a)}</td></tr>`;
+      <td class="c"><div class="sw-cell">${switchHtml(a)}${lanPill(a)}</div></td></tr>`;
     if (exp) html += `<tr class="expand" data-key="${esc(a.key)}"><td colspan="8">${appDetail(a)}</td></tr>`;
     return html;
   });
@@ -316,6 +322,19 @@ function switchHtml(a) {
   const title = a.viaFolder ? tr('Blocată printr-o regulă pe folder — șterge regula din Reguli ca să permiți', 'Blocked by a folder rule — delete the rule under Rules to allow')
     : a.blocked ? tr('Internet BLOCAT — apasă pentru a permite', 'Internet BLOCKED — click to allow') : tr('Internet permis — apasă pentru a bloca', 'Internet allowed — click to block');
   return `<label class="sw ${a.canBlock && !a.viaFolder ? '' : 'disabled'}" title="${title}"><input type="checkbox" data-act="toggle" ${a.blocked ? '' : 'checked'} ${a.viaFolder ? 'disabled' : ''}><span></span></label>`;
+}
+/** Cum e blocată o aplicație: „tot blocat” sau „doar internet” (rețeaua locală rămâne permisă). Click = schimbă. */
+const LAN_TXT = {
+  on: () => tr('doar internet', 'internet only'),
+  off: () => tr('tot blocat', 'all blocked'),
+  tipOn: () => tr('Rețeaua locală (LAN) rămâne permisă – aplicația nu mai iese pe internet. Click: blochează și rețeaua locală.', 'The local network (LAN) stays open – the app can no longer reach the internet. Click: block the local network too.'),
+  tipOff: () => tr('Totul e blocat, inclusiv rețeaua locală. Click: lasă rețeaua locală permisă (se taie doar internetul).', 'Everything is blocked, including the local network. Click: keep the local network open (block only the internet).'),
+};
+function lanPill(a) {
+  if (!a.blocked) return '';
+  const on = !!a.lanOk;
+  if (a.viaFolder) return `<span class="lanpill ${on ? 'on' : ''}" title="${esc(tr('Modul se schimbă din regula folderului (Reguli).', "The mode is changed on the folder's rule (Rules)."))}">${on ? LAN_TXT.on() : LAN_TXT.off()}</span>`;
+  return `<button class="lanpill ${on ? 'on' : ''}" data-act="lanToggle" title="${esc(on ? LAN_TXT.tipOn() : LAN_TXT.tipOff())}">${on ? LAN_TXT.on() : LAN_TXT.off()}</button>`;
 }
 function appDetail(a) {
   const conns = S.conns.filter(c => c.app === a.key);
@@ -356,6 +375,7 @@ function tableClick(e) {
     case 'reveal': if (a) send({ cmd: 'reveal', path: a.path }); break;
     case 'ruleFor': if (a) Modal.rule({ appPath: a.path, appName: a.name }); break;
     case 'blockFolder': if (a) Modal.folder({ appPath: a.path.replace(/\\[^\\]*$/, '') }); break;
+    case 'lanToggle': if (a) { a.lanOk = !a.lanOk; send({ cmd: 'appLan', key, lan: a.lanOk }); schedule(); } break;
     case 'histFor': S.histApp = key; go('history'); break;
     case 'blockDest': blockDestMenu(t.dataset.id); break;
     case 'kill': send({ cmd: 'killConn', id: t.dataset.id }); break;
@@ -767,7 +787,7 @@ function renderMapSide() {
   list.sort((a, b) => (b.up + b.down) - (a.up + a.down) || b.conns - a.conns || a.name.localeCompare(b.name));
   $('#mapApps').innerHTML = list.map(a => `<div class="ms-item ${a.blocked ? 'blocked' : ''} ${S.mapApp === a.key ? 'sel' : ''}" data-key="${esc(a.key)}">
     <img class="app-ico" src="${icon(a.key)}"><div class="nm"><div title="${esc(a.path)}">${esc(a.name)}</div>
-    <div>${a.blocked ? `<span style="color:#fca5a5">${tr('blocat', 'blocked')}</span> · ` : ''}${a.conns} ${WD.cx} ${a.down ? '· <span class="dn">↓' + fmtR(a.down) + '</span>' : ''} ${a.up ? '<span class="up">↑' + fmtR(a.up) + '</span>' : ''}</div></div>
+    <div>${a.blocked ? `<span style="color:#fca5a5">${a.lanOk ? tr('blocat · LAN permis', 'blocked · LAN open') : tr('blocat', 'blocked')}</span> · ` : ''}${a.conns} ${WD.cx} ${a.down ? '· <span class="dn">↓' + fmtR(a.down) + '</span>' : ''} ${a.up ? '<span class="up">↑' + fmtR(a.up) + '</span>' : ''}</div></div>
     ${switchHtml(a)}</div>`).join('') || `<div class="empty">${tr('Nicio aplicație conectată.', 'No connected apps.')}</div>`;
 }
 $('#mapSearch').oninput = schedule;
@@ -900,12 +920,13 @@ function renderRules() {
     const title = r.kind === 'folder'
       ? `<span class="pill red">${tr('Folder blocat', 'Folder blocked')}</span> ${esc(r.appName || r.appPath)}`
       : r.kind === 'app'
-      ? `<span class="pill red">${tr('Internet tăiat complet', 'Internet fully cut off')}</span> ${esc(r.appName || r.appPath)}`
+      ? `<span class="pill red">${r.allowLan ? tr('Internet tăiat', 'Internet cut off') : tr('Internet tăiat complet', 'Internet fully cut off')}</span> ${esc(r.appName || r.appPath)}`
       : `<span class="pill red">${tr('Blochează', 'Block')}</span> ${esc(r.appName || tr('Toate aplicațiile', 'All apps'))} <span class="muted">→</span> ${esc(t.tgt)}`;
     const sub = r.kind === 'folder' ? `${esc(r.appPath)} · ${r.folderCount || 0} ${tr('programe', 'programs')}` : r.kind === 'app' ? `${esc(r.appPath)}` : `${esc(t.extra)}${r.appPath ? ' · ' + esc(r.appPath) : ''}${r.target === 'domain' ? ` · ${r.resolvedIps?.length || 0} ${tr('IP-uri cunoscute', 'known IPs')}` : ''}`;
     return `<div class="rule ${r.enabled ? '' : 'off'}" data-id="${r.id}">
       ${r.kind === 'folder' ? `<span class="app-ico" style="display:grid;place-items:center;color:#fbbf24">${SVG.folder.replace('<svg', '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"')}</span>` : appIco ? `<img class="app-ico" src="${appIco}">` : `<span class="app-ico" style="display:grid;place-items:center;color:var(--muted)">${SVG.ban.replace('<svg', '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"')}</span>`}
       <div class="rtxt"><div class="rtitle">${title}</div><div class="rsub" title="${esc(sub)}">${sub}${r.note ? ' · ' + esc(r.note) : ''} · ${r.fwCount || 0} ${tr('reguli firewall', 'firewall filters')}</div>${r.error ? `<div class="err">⚠ ${esc(r.error)}</div>` : ''}</div>
+      ${r.kind === 'app' || r.kind === 'folder' || (r.kind === 'custom' && r.target === 'any') ? `<button class="lanpill ${r.allowLan ? 'on' : ''}" data-act="lan" title="${esc(r.allowLan ? LAN_TXT.tipOn() : LAN_TXT.tipOff())}">${r.allowLan ? LAN_TXT.on() : LAN_TXT.off()}</button>` : ''}
       <label class="sw neutral" title="${tr('Activă / inactivă', 'Enabled / disabled')}"><input type="checkbox" data-act="en" ${r.enabled ? 'checked' : ''}><span></span></label>
       ${r.kind !== 'app' ? `<button class="icon-btn" data-act="edit" title="${tr('Editează', 'Edit')}">${SVG.edit}</button>` : ''}
       <button class="icon-btn" data-act="del" title="${tr('Șterge', 'Delete')}">${SVG.trash}</button></div>`;
@@ -915,6 +936,7 @@ $('#rulesList').addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const id = t.closest('.rule').dataset.id; const r = S.rules.find(x => x.id === id);
   if (t.dataset.act === 'en') send({ cmd: 'toggleRule', id, enabled: t.checked });
+  if (t.dataset.act === 'lan') send({ cmd: 'ruleLan', id, lan: !r.allowLan });
   if (t.dataset.act === 'edit') (r.kind === 'folder' ? Modal.folder(r) : Modal.rule(r));
   if (t.dataset.act === 'del') confirmBox(tr('Ștergi regula?', 'Delete this rule?'), r.kind === 'folder' ? tr('Programele din folder vor avea din nou acces la internet.', 'Programs in the folder will have internet access again.') : r.kind === 'app' ? tr(`Aplicația „${r.appName}” va avea din nou acces la internet.`, `"${r.appName}" will have internet access again.`) : tr('Regula va fi eliminată, iar blocarea ei încetează imediat.', 'The rule is removed and its blocking stops immediately.'), tr('Șterge', 'Delete'), () => send({ cmd: 'deleteRule', id }), true);
 });
@@ -935,6 +957,9 @@ const Modal = {
         <div class="form-inline"><input type="text" id="fdPath" spellcheck="false" placeholder="${tr('ex: C:\\Descărcări\\program', 'e.g. C:\\Downloads\\program')}"><button class="btn" id="fdBrowse" style="flex:none">${tr('Alege...', 'Browse...')}</button></div>
         <span class="hint">${tr('Toate programele (.exe) din folder și din subfoldere pierd accesul la internet (intrare și ieșire). Un program nou apărut în folder este blocat automat, în cel mult 30 de secunde.', 'Every program (.exe) in the folder and its subfolders loses internet access (inbound and outbound). A program that appears in the folder later is blocked automatically within 30 seconds.')}</span></div>
       <div class="preview" id="fdInfo"></div>
+      <div class="form-row"><label>${tr('Rețeaua locală (LAN)', 'Local network (LAN)')}</label>
+        <div class="seg" id="fdLan"><button data-v="all">${tr('Blocată și ea', 'Blocked too')}</button><button data-v="lan">${tr('Permisă – blochez doar internetul', 'Allowed – block only the internet')}</button></div>
+        <span class="hint">${tr('Pentru programe care își caută licența sau serverul în rețeaua locală.', 'For programs that look for their license or server on the local network.')}</span></div>
       <div class="form-row"><label>${tr('Notă (opțional)', 'Note (optional)')}</label><input type="text" id="fdNote" placeholder="${tr('ex: program dezarhivat, nu știu ce face', 'e.g. unzipped tool, not sure what it does')}"></div>
       <div class="dim" style="font-size:11.5px;margin:-4px 0 12px">${tr('Nu poate opri fișierele care nu sunt .exe (de ex. un script sau o bibliotecă rulată de alt program, precum python.exe sau rundll32.exe) – acelea se blochează prin programul care le rulează.', 'It cannot stop files that are not .exe (e.g. a script or library run by another program such as python.exe or rundll32.exe) – block the program that runs them instead.')}</div>
       <div class="modal-actions"><button class="btn ghost" data-close>${tr('Renunță', 'Cancel')}</button><button class="btn primary" id="fdSave" disabled>${isEdit ? tr('Salvează', 'Save') : tr('Blochează folderul', 'Block the folder')}</button></div>`);
@@ -958,11 +983,14 @@ const Modal = {
     };
     this.onBrowsedFolder = m => { $('#fdPath').value = m.path; check(); };
     $('#fdPath').value = r.appPath || ''; $('#fdNote').value = r.note || '';
+    let lan = isEdit ? !!r.allowLan : !!S.settings.blockKeepsLan;
+    const lanSet = () => $$('#fdLan button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'lan') === lan));
+    lanSet(); segInit('#fdLan', v => { lan = v === 'lan'; lanSet(); });
     $('#fdPath').oninput = check;
     $('#fdBrowse').onclick = () => send({ cmd: 'browseFolder', path: $('#fdPath').value.trim() });
     $('#fdSave').onclick = () => {
       if (!ok) return;
-      const out = { id: r.id, kind: 'folder', enabled: r.enabled !== false, appPath: $('#fdPath').value.trim(), direction: 'both', protocol: 'any', target: 'any', note: $('#fdNote').value.trim() || null, created: r.created };
+      const out = { id: r.id, kind: 'folder', enabled: r.enabled !== false, appPath: $('#fdPath').value.trim(), direction: 'both', protocol: 'any', target: 'any', allowLan: lan, note: $('#fdNote').value.trim() || null, created: r.created };
       if (!out.id) delete out.id; if (!out.created) delete out.created;
       this.pendingSave = true;
       send({ cmd: 'saveRule', rule: out });
@@ -991,7 +1019,8 @@ const Modal = {
         <div class="seg" id="fTarget"><button data-v="any">${tr('Oriunde', 'Anywhere')}</button><button data-v="domain">${tr('Domeniu', 'Domain')}</button><button data-v="ip">${tr('IP / rețea', 'IP / network')}</button><button data-v="country">${tr('Țară', 'Country')}</button></div>
         <input type="text" id="fValue" placeholder="">
         <select id="fCountry" class="hidden">${countries.map(([c, n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join('')}</select>
-        <span class="hint" id="fHint"></span></div>
+        <span class="hint" id="fHint"></span>
+        <label class="chk hidden" id="fLanRow" style="margin-top:6px"><input type="checkbox" id="fLan"> ${tr('Lasă rețeaua locală (LAN) permisă – blochează doar internetul', 'Keep the local network (LAN) open – block only the internet')}</label></div>
       <div class="form-row"><label>${tr('Direcție', 'Direction')}</label><div class="seg" id="fDir"><button data-v="out">${tr('Ieșire (spre internet)', 'Outbound (to the internet)')}</button><button data-v="in">${tr('Intrare (spre PC)', 'Inbound (to this PC)')}</button><button data-v="both">${tr('Ambele', 'Both')}</button></div></div>
       <div class="form-row"><label>${tr('Protocol și porturi', 'Protocol and ports')}</label><div class="form-inline"><div class="seg" id="fProto" style="flex:none"><button data-v="any">${tr('Oricare', 'Any')}</button><button data-v="tcp">TCP</button><button data-v="udp">UDP</button></div>
         <input type="text" id="fPorts" placeholder="${tr('toate porturile — sau ex: 443, 80, 6881-6889', 'all ports — or e.g. 443, 80, 6881-6889')}"></div></div>
@@ -1012,6 +1041,7 @@ const Modal = {
     };
     const upd = () => {
       segSet('#fTarget', r.target); segSet('#fDir', r.direction); segSet('#fProto', r.protocol);
+      $('#fLanRow').classList.toggle('hidden', r.target !== 'any');
       $('#fValue').classList.toggle('hidden', r.target === 'any' || r.target === 'country');
       $('#fCountry').classList.toggle('hidden', r.target !== 'country');
       $('#fValue').placeholder = r.target === 'domain' ? tr('ex: facebook.com', 'e.g. facebook.com') : tr('ex: 1.2.3.4 sau 192.168.0.0/16', 'e.g. 1.2.3.4 or 192.168.0.0/16');
@@ -1024,7 +1054,7 @@ const Modal = {
     };
     $('#fValue').value = r.target === 'country' ? '' : (r.value || '');
     if (r.target === 'country' && r.value) $('#fCountry').value = r.value; else if (r.target === 'country') r.value = $('#fCountry').value;
-    $('#fPorts').value = r.ports || ''; $('#fNote').value = r.note || '';
+    $('#fPorts').value = r.ports || ''; $('#fNote').value = r.note || ''; $('#fLan').checked = !!r.allowLan;
     const segBind = (id, prop) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; r[prop] = b.dataset.v; if (prop === 'target') { r.value = r.target === 'country' ? $('#fCountry').value : $('#fValue').value.trim(); } upd(); });
     segBind('#fTarget', 'target'); segBind('#fDir', 'direction'); segBind('#fProto', 'protocol');
     $('#fValue').oninput = e => { r.value = e.target.value.trim(); upd(); };
@@ -1044,6 +1074,7 @@ const Modal = {
         appName: r.appPath ? (extraApps.get(r.appPath) || opt?.textContent.split(' — ')[0]) : null,
         direction: r.direction, protocol: r.protocol, target: r.target,
         value: r.target === 'any' ? null : (r.target === 'country' ? $('#fCountry').value : $('#fValue').value.trim()),
+        allowLan: r.target === 'any' && $('#fLan').checked,
         ports: $('#fPorts').value.trim() || null, note: $('#fNote').value.trim() || null, created: r.created,
       };
       if (!out.id) delete out.id; if (!out.created) delete out.created;
@@ -1154,6 +1185,8 @@ function renderSettings() {
       ${row('showLan', tr('Arată conexiunile din rețeaua locală', 'Show local network connections'), tr('Include imprimante, NAS, router etc.', 'Includes printers, NAS, router, etc.'))}
     </div>
     <div class="set-group"><h3>${tr('Blocare', 'Blocking')}</h3>
+      <div class="set"><div class="st"><b>${tr('Când opresc internetul unei aplicații', 'When I turn an app off')}</b><span>${tr('Se aplică sliderului din Aplicații și butoanelor de blocare. Poți schimba oricând modul pentru fiecare aplicație (eticheta de lângă slider) sau din Reguli. Util pentru programele care își caută licența în rețeaua locală.', 'Applies to the switch on the Apps page and to the block buttons. You can change the mode for each app at any time (the label next to the switch) or under Rules. Handy for programs that look for their license on the local network.')}</span></div>
+        <div class="seg" id="blockLan"><button data-v="all" class="${s.blockKeepsLan ? '' : 'on'}">${tr('Taie tot', 'Cut everything')}</button><button data-v="lan" class="${s.blockKeepsLan ? 'on' : ''}">${tr('Doar internetul (LAN rămâne)', 'Internet only (LAN stays)')}</button></div></div>
       <div class="set"><div class="st"><b>${tr('Motor de blocare', 'Blocking engine')}</b><span id="blockInfo">${esc(S.status.block?.text || '')}</span></div>
         <div class="seg" id="blockEngine"><button data-v="wfp" class="${s.blockEngine !== 'winfw' ? 'on' : ''}" title="${tr('Windows Filtering Platform – merge și cu Bitdefender, ESET, Kaspersky etc.', 'Windows Filtering Platform – also works with Bitdefender, ESET, Kaspersky, etc.')}">${tr('WFP (recomandat)', 'WFP (recommended)')}</button><button data-v="winfw" class="${s.blockEngine === 'winfw' ? 'on' : ''}" title="${tr('Reguli clasice în Windows Firewall (grupul FallenSec) – necesită Windows Firewall pornit', 'Classic Windows Firewall rules (FallenSec group) – requires Windows Firewall to be on')}">Windows Firewall</button></div></div>
       <div class="set"><div class="st"><b>Windows Firewall</b><span>${tr('Necesar doar dacă motorul de blocare este „Windows Firewall”.', 'Only needed when the blocking engine is "Windows Firewall".')}</span></div><button class="btn sm" id="fwOn">${tr('Pornește pe toate profilurile', 'Turn on for all profiles')}</button></div>
@@ -1196,7 +1229,8 @@ function renderSettings() {
   $('#clearHist').onclick = () => confirmBox(tr('Ștergi tot istoricul?', 'Clear all history?'), tr('Traficul și evenimentele salvate vor fi eliminate definitiv.', 'The saved traffic and events will be permanently removed.'), tr('Șterge', 'Clear'), () => send({ cmd: 'clearHistory' }), true);
   $('#geoUpd').onclick = () => send({ cmd: 'geoUpdate' });
   $('#fwOn').onclick = () => send({ cmd: 'enableFirewall' });
-  segInit('#blockEngine', v => { S.settings.blockEngine = v; send({ cmd: 'blockEngine', engine: v }); });
+  segInit('#blockLan', v => { S.settings.blockKeepsLan = v === 'lan'; save(); });
+  segInit('#blockEngine',v => { S.settings.blockEngine = v; send({ cmd: 'blockEngine', engine: v }); });
   $('#exitApp').onclick = () => confirmBox(tr('Ieși din FallenSec?', 'Exit FallenSec?'), tr('Monitorizarea se oprește. Aplicațiile blocate rămân blocate.', 'Monitoring stops. Blocked apps stay blocked.'), tr('Ieșire', 'Exit'), () => send({ cmd: 'exit' }));
 }
 
@@ -1222,11 +1256,11 @@ setInterval(() => { if (S.view === 'history') loadHistory(); }, 60000);
 // ---------------------------------------------------------------- demo (doar în browser, fără aplicație)
 function demoHandle(o) {
   if (o.cmd === 'ready') {
-    onMessage({ type: 'init', version: '1.5', settings: { autoUpdateCheck: true, closeToTray: true, minimizeToTray: true, notifyNewApps: true, showLan: true, homeAuto: true, historyDays: 0 }, rules: [
+    onMessage({ type: 'init', version: '1.6', settings: { autoUpdateCheck: true, closeToTray: true, minimizeToTray: true, notifyNewApps: true, showLan: true, homeAuto: true, historyDays: 0 }, rules: [
       { id: 'a1', kind: 'app', enabled: true, appPath: 'C:\\Program Files\\Telemetry\\tele.exe', appName: 'Telemetry Agent', direction: 'both', target: 'any', fwCount: 2 },
       { id: 'b2', kind: 'custom', enabled: true, appPath: null, appName: null, direction: 'out', protocol: 'any', target: 'domain', value: 'doubleclick.net', resolvedIps: ['1.1.1.1', '2.2.2.2'], fwCount: 1 },
       { id: 'c3', kind: 'custom', enabled: false, appPath: 'C:\\Games\\game.exe', appName: 'Game', direction: 'out', protocol: 'any', target: 'country', value: 'CN', fwCount: 0 },
-      { id: 'd4', kind: 'folder', enabled: true, appPath: 'C:\\Users\\me\\Downloads\\SomeTool', appName: 'SomeTool', direction: 'both', protocol: 'any', target: 'any', folderCount: 7, fwCount: 28, note: 'unzipped tool' }] });
+      { id: 'd4', kind: 'folder', enabled: true, appPath: 'C:\\Users\\me\\Downloads\\SomeTool', appName: 'SomeTool', direction: 'both', protocol: 'any', target: 'any', allowLan: true, folderCount: 7, fwCount: 28, note: 'unzipped tool' }] });
     const cities = [['US', 'Ashburn', 39.04, -77.49], ['DE', 'Frankfurt', 50.11, 8.68], ['NL', 'Amsterdam', 52.37, 4.9], ['IE', 'Dublin', 53.35, -6.26], ['US', 'San Jose', 37.34, -121.89], ['SG', 'Singapore', 1.35, 103.82], ['JP', 'Tokyo', 35.68, 139.69], ['GB', 'London', 51.51, -0.13], ['FR', 'Paris', 48.86, 2.35], ['RO', 'București', 44.43, 26.1], ['SE', 'Stockholm', 59.33, 18.07], ['BR', 'São Paulo', -23.55, -46.63], ['AU', 'Sydney', -33.87, 151.21], ['IN', 'Mumbai', 19.08, 72.88], ['CA', 'Toronto', 43.65, -79.38]];
     const apps = [['chrome', 'Google Chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'Google LLC'], ['discord', 'Discord', 'C:\\Users\\me\\AppData\\Local\\Discord\\app\\Discord.exe', 'Discord Inc.'], ['steam', 'Steam', 'C:\\Program Files (x86)\\Steam\\steam.exe', 'Valve'], ['svchost', tr('Servicii Windows (svchost)', 'Windows services (svchost)'), 'C:\\Windows\\System32\\svchost.exe', 'Microsoft', true], ['spotify', 'Spotify', 'C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe', 'Spotify AB'], ['tele', 'Telemetry Agent', 'C:\\Program Files\\Telemetry\\tele.exe', null], ['code', 'Visual Studio Code', 'C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe', 'Microsoft']];
     const hosts = ['www.google.com', 'gateway.discord.gg', 'steamcdn-a.akamaihd.net', 'settings-win.data.microsoft.com', 'audio-ak.spotifycdn.com', 'api.github.com', 'cdn.jsdelivr.net', 'graph.facebook.com', null];
@@ -1241,7 +1275,7 @@ function demoHandle(o) {
     setInterval(() => {
       tick++;
       for (const c of conns) { const act = !c.blocked && Math.random() < 0.35; c.down = act ? Math.random() * 2e6 * Math.random() : 0; c.up = act ? c.down * 0.1 * Math.random() : 0; c.totDown += c.down; c.totUp += c.up; c.age++; }
-      const ap = apps.map(a => { const cs = conns.filter(c => c.app === a[2].toLowerCase()); return { key: a[2].toLowerCase(), name: a[1], path: a[2], publisher: a[3], sys: !!a[4], conns: cs.length, up: d3.sum(cs, c => c.up), down: d3.sum(cs, c => c.down), totUp: d3.sum(cs, c => c.totUp), totDown: d3.sum(cs, c => c.totDown), listen: a[0] === 'steam' ? ['TCP 27036', 'UDP 27036'] : [], countries: [...new Set(cs.map(c => c.cc))], blocked: a[0] === 'tele', rules: a[0] === 'chrome', canBlock: true, active: true }; });
+      const ap = apps.map(a => { const cs = conns.filter(c => c.app === a[2].toLowerCase()); return { key: a[2].toLowerCase(), name: a[1], path: a[2], publisher: a[3], sys: !!a[4], conns: cs.length, up: d3.sum(cs, c => c.up), down: d3.sum(cs, c => c.down), totUp: d3.sum(cs, c => c.totUp), totDown: d3.sum(cs, c => c.totDown), listen: a[0] === 'steam' ? ['TCP 27036', 'UDP 27036'] : [], countries: [...new Set(cs.map(c => c.cc))], blocked: a[0] === 'tele' || a[0] === 'spotify', lanOk: a[0] === 'spotify', rules: a[0] === 'chrome', canBlock: true, active: true }; });
       const up = d3.sum(conns, c => c.up), down = d3.sum(conns, c => c.down);
       hist.push([tick, up, down]); if (hist.length > 180) hist.shift();
       onState({ type: 'state', up, down, sessUp: 1e8, sessDown: 9e8, hist, status: { admin: true, etw: true, dns: true, geo: tr('Bază geo DB-IP încărcată', 'DB-IP geo database loaded'), geoReady: true, block: { level: 'ok', engine: 'WFP', text: tr('Blocarea folosește Windows Filtering Platform (demo).', 'Blocking uses the Windows Filtering Platform (demo).') }, panic: false }, home: { lat: 44.43, lon: 26.1, city: 'București' }, apps: ap, conns });
@@ -1259,16 +1293,16 @@ function demoHandle(o) {
   if (o.cmd === 'appList') onMessage({ type: 'appList', apps: S.apps.map(a => ({ key: a.key, name: a.name, path: a.path })) });
   if (o.cmd === 'toggleApp') toast('(demo) ' + (o.block ? tr('blocat', 'blocked') : tr('permis', 'allowed')), 'ok');
   if (o.cmd === 'checkUpdate') {
-    onMessage({ type: 'update', state: 'checking', current: '1.5', open: true });
-    setTimeout(() => onMessage({ type: 'update', state: 'available', tag: 'v1.6', current: '1.5', size: 5300000, page: 'https://github.com/Fallemo/FallenSec/releases', open: true,
+    onMessage({ type: 'update', state: 'checking', current: '1.6', open: true });
+    setTimeout(() => onMessage({ type: 'update', state: 'available', tag: 'v1.7', current: '1.6', size: 5300000, page: 'https://github.com/Fallemo/FallenSec/releases', open: true,
       notes: '**Demo release notes.**\n\n- First change\n- Second change with `code`\n\nRequires the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com).' }), 700);
   }
   if (o.cmd === 'installUpdate') {
     let done = 0; const total = 5300000;
     const t = setInterval(() => {
       done = Math.min(total, done + 700000);
-      onMessage({ type: 'update', state: 'downloading', tag: 'v1.6', current: '1.5', done, total, open: true });
-      if (done >= total) { clearInterval(t); setTimeout(() => onMessage({ type: 'update', state: 'restarting', tag: 'v1.6', current: '1.5', open: true }), 400); }
+      onMessage({ type: 'update', state: 'downloading', tag: 'v1.7', current: '1.6', done, total, open: true });
+      if (done >= total) { clearInterval(t); setTimeout(() => onMessage({ type: 'update', state: 'restarting', tag: 'v1.7', current: '1.6', open: true }), 400); }
     }, 300);
   }
   if (o.cmd === 'saveRule') onMessage({ type: 'toast', kind: 'ok', text: tr('(demo) Regula a fost salvată.', '(demo) Rule saved.') });

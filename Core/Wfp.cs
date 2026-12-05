@@ -546,3 +546,87 @@ public static class FolderTest
         return sb.ToString();
     }
 }
+
+/// <summary>Test elevat pentru modul „doar internetul” (--lantest): un server TCP local pe adresa LAN a PC-ului + curl.exe copiat.</summary>
+public static class LanTest
+{
+    public static string Run()
+    {
+        var sb = new StringBuilder();
+        void L(string s) => sb.AppendLine(s);
+        var dir = Path.Combine(Path.GetTempPath(), "fs-lantest-" + Guid.NewGuid().ToString("N")[..8]);
+        var names = new List<string>();
+        using var w = new WfpService();
+        System.Net.Sockets.TcpListener? srv = null;
+        try
+        {
+            w.Open();
+            // adresa LAN a acestui PC (privată, ne-loopback)
+            var lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && Native.IsLocalOrPrivate(a) && !a.ToString().StartsWith("169.254"));
+            if (lanIp == null) { L("Nu am găsit o adresă LAN privată pe acest PC - test imposibil."); return sb.ToString(); }
+            srv = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, 0); srv.Start();
+            int port = ((System.Net.IPEndPoint)srv.LocalEndpoint).Port;
+            _ = Task.Run(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        using var c = srv.AcceptTcpClient(); var ns = c.GetStream(); var buf = new byte[4096]; try { ns.Read(buf, 0, buf.Length); } catch { }
+                        var resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"); ns.Write(resp, 0, resp.Length);
+                    }
+                    catch { return; }
+                }
+            });
+            L($"server local: http://{lanIp}:{port}/");
+            Directory.CreateDirectory(dir);
+            var exe = Path.Combine(dir, "lan.exe"); File.Copy(Path.Combine(Environment.SystemDirectory, "curl.exe"), exe);
+            int Curl(string url)
+            {
+                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"-s -o NUL -m 6 {url}") { UseShellExecute = false, CreateNoWindow = true })!;
+                p.WaitForExit(9000); return p.ExitCode;
+            }
+            string lanUrl = $"http://{lanIp}:{port}/";
+            L($"înainte: LAN={Curl(lanUrl)} internet={Curl("https://1.1.1.1")} (așteptat 0 0)");
+
+            var eng = new RuleEngine(w, null!, false);
+            // 1) doar internetul: LAN permis
+            var ruleA = new Rule { Id = "ltestA", Kind = "app", AppPath = exe, AppName = "lan", Direction = "both", AllowLan = true };
+            var specsA = eng.BuildSpecs(ruleA).ToList();
+            L($"modul LAN permis: {specsA.Count} specs, adrese: {(specsA[0].RemoteAddr ?? "").Length} caractere");
+            foreach (var s in specsA) { w.Add(s); names.Add(s.Name); }
+            L($"  LAN={Curl(lanUrl)} (așteptat 0)  internet={Curl("https://1.1.1.1")} (așteptat ≠0)  alt internet={Curl("https://8.8.8.8")} (așteptat ≠0)");
+            foreach (var s in specsA) w.Remove(s.Name);
+
+            // 2) tot blocat
+            var ruleB = new Rule { Id = "ltestB", Kind = "app", AppPath = exe, AppName = "lan", Direction = "both", AllowLan = false };
+            var specsB = eng.BuildSpecs(ruleB).ToList();
+            foreach (var s in specsB) { w.Add(s); names.Add(s.Name); }
+            L($"modul tot blocat: {specsB.Count} specs; LAN={Curl(lanUrl)} (așteptat ≠0)  internet={Curl("https://1.1.1.1")} (așteptat ≠0)");
+
+            // 3) comutare B -> A cu aceleași nume: hash-ul diferă, deci filtrele trebuie recreate
+            var have = w.ListOurRules();
+            var changed = specsA.Where(s => have.TryGetValue(s.Name, out var d) && d != "FallenSec h=" + s.Hash()).Count();
+            L($"după comutare, specs cu hash diferit (de recreat): {changed} din {specsA.Count} (așteptat toate)");
+            foreach (var s in specsB) w.Remove(s.Name);
+            foreach (var s in specsA) { w.Add(s); }
+            L($"  după recreare: LAN={Curl(lanUrl)} (așteptat 0)  internet={Curl("https://1.1.1.1")} (așteptat ≠0)");
+
+            // 4) matching pentru tăierea conexiunilor existente
+            var lanGeo = GeoInfo.Lan; var pubGeo = new GeoInfo("US", "United States", null, 0, 0);
+            L($"RuleMatchesRemote: LAN={eng.RuleMatchesRemote(ruleA, lanIp, lanGeo, null)} (așteptat False) internet={eng.RuleMatchesRemote(ruleA, System.Net.IPAddress.Parse("1.1.1.1"), pubGeo, null)} (așteptat True) tot-blocat+LAN={eng.RuleMatchesRemote(ruleB, lanIp, lanGeo, null)} (așteptat True)");
+        }
+        catch (Exception e) { L("EROARE: " + e); }
+        finally
+        {
+            try { srv?.Stop(); } catch { }
+            foreach (var n in names.Distinct()) { try { w.Remove(n); } catch (Exception e) { L("remove " + n + ": " + e.Message); } }
+            L($"curățare: rămase ale testului: {w.ListOurRules().Keys.Count(k => k.StartsWith("FallenSec [ltest"))}");
+            try { Directory.Delete(dir, true); } catch { }
+        }
+        return sb.ToString();
+    }
+}

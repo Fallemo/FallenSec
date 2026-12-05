@@ -322,14 +322,21 @@ public sealed class Engine : IDisposable
     {
         var custom = Rules.AppsWithCustomRules();
         var folders = Rules.BlockedFolders();
-        bool InFolder(string k) { foreach (var f in folders) if (k.StartsWith(f, StringComparison.Ordinal)) return true; return false; }
+        var modes = Rules.AppBlockModes();
+        bool InFolder(string k) { foreach (var f in folders) if (k.StartsWith(f.Prefix, StringComparison.Ordinal)) return true; return false; }
+        bool LanOk(string k)
+        {
+            if (modes.TryGetValue(k, out var m)) return m;
+            foreach (var f in folders) if (k.StartsWith(f.Prefix, StringComparison.Ordinal)) return f.Lan;
+            return false;
+        }
         var apps = _apps.Values.Select(s => new
         {
             key = s.App.Key, name = s.App.Name, path = s.App.Path, publisher = s.App.Publisher, sys = s.App.IsSystem,
             icon = SentIcons.Add(s.App.Key) ? s.App.Icon : null,
             conns = s.Conns, up = s.RateUp, down = s.RateDown, totUp = s.TotUp, totDown = s.TotDown,
             listen = s.Listening.OrderBy(x => x).Take(20).ToArray(), countries = s.Countries.ToArray(),
-            blocked = blocked.Contains(s.App.Key) || InFolder(s.App.Key), viaFolder = !blocked.Contains(s.App.Key) && InFolder(s.App.Key), rules = custom.Contains(s.App.Key),
+            blocked = blocked.Contains(s.App.Key) || InFolder(s.App.Key), viaFolder = !blocked.Contains(s.App.Key) && InFolder(s.App.Key), lanOk = (blocked.Contains(s.App.Key) || InFolder(s.App.Key)) && LanOk(s.App.Key), rules = custom.Contains(s.App.Key),
             canBlock = s.App.Key != "idle" && s.App.Key != "unknown" && !s.App.Key.StartsWith("name:"),
             active = (DateTime.UtcNow - s.LastActive).TotalSeconds < 5
         }).ToList();
@@ -385,7 +392,7 @@ public sealed class Engine : IDisposable
                 Native.KillTcp(c.Row);
             }
         }
-        if (r.Kind == "app") try { Db?.AddEvent("block", r.AppPath?.ToLowerInvariant(), L.T("Aplicație blocată", "App blocked")); } catch { }
+        if (r.Kind == "app" && !r.AllowLan) try { Db?.AddEvent("block", r.AppPath?.ToLowerInvariant(), L.T("Aplicație blocată", "App blocked")); } catch { }
         if (r.Kind == "folder") try { Db?.AddEvent("block", null, L.T("Folder blocat: ", "Folder blocked: ") + r.AppPath); } catch { }
     }
 
@@ -401,13 +408,23 @@ public sealed class Engine : IDisposable
     }
 
     // ---------- comenzi din UI ----------
-    public void SetAppBlocked(string key, bool block)
+    public void SetAppBlocked(string key, bool block, bool? lanOverride = null)
     {
         AppInfo? app;
         lock (_state) app = _apps.TryGetValue(key, out var s) ? s.App : _procs.ByKey(key);
         var path = app?.Path ?? key;
-        Rules.SetAppBlocked(path, app?.Name ?? Path.GetFileName(path), block);
+        bool lan = lanOverride ?? Settings.BlockKeepsLan;
+        Rules.SetAppBlocked(path, app?.Name ?? Path.GetFileName(path), block, lan);
         if (!block) try { Db?.AddEvent("unblock", key, L.T("Aplicație deblocată", "App unblocked")); } catch { }
+        else if (lan) try { Db?.AddEvent("block", key, L.T("Internet blocat (rețeaua locală rămâne permisă)", "Internet blocked (local network stays open)")); } catch { }
+    }
+
+    /// <summary>Schimbă o aplicație deja blocată între „tot” și „doar internetul” (LAN permis).</summary>
+    public bool SetAppLan(string key, bool lan)
+    {
+        AppInfo? app;
+        lock (_state) app = _apps.TryGetValue(key, out var s) ? s.App : _procs.ByKey(key);
+        return Rules.SetAppLan(app?.Path ?? key, lan);
     }
 
     public bool KillConn(string id)

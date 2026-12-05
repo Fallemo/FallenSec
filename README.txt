@@ -1,4 +1,4 @@
-FallenSec v1.5 - Firewall and network monitor for Windows
+FallenSec v1.6 - Firewall and network monitor for Windows
 (c) 2026 Fallen - https://github.com/Fallemo/FallenSec
 =========================================================
 
@@ -31,6 +31,10 @@ WHAT IT DOES
   loses internet access (Rules > "Block a folder", or "Block the whole
   folder" from the Apps page). Programs that appear later are blocked
   automatically.
+- Internet-only blocking: an app can be cut off the internet while the
+  local network (LAN) stays open, for programs that look for their license
+  on a server in your network. Switch it per app, or set the default under
+  Settings > Blocking.
 - History: traffic charts, top apps, countries, destinations, ports,
   event log. History is kept forever (ranges from 1 hour to "All",
   plus a total for every month).

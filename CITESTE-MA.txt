@@ -1,4 +1,4 @@
-﻿FallenSec v1.5 - Firewall și monitor de rețea pentru Windows
+﻿FallenSec v1.6 - Firewall și monitor de rețea pentru Windows
 © 2026 Fallen
 =============================================================
 
@@ -31,6 +31,10 @@ CE FACE
   subfoldere pierd internetul (Reguli > "Blochează un folder" sau, din
   Aplicații, "Blochează tot folderul"). Programele noi apărute în folder
   sunt blocate automat.
+- Blocare "doar internet": o aplicație poate pierde internetul, iar rețeaua
+  locală (LAN) rămâne permisă – pentru programele care își caută licența pe
+  un server din rețea. Modul se schimbă per aplicație (eticheta de lângă
+  slider) sau implicit din Setări > Blocare.
 - Istoric: grafice de trafic, top aplicații, țări, destinații, porturi,
   jurnal (aplicații noi, blocări). Istoricul se păstrează pentru totdeauna
   (perioade de 1 oră până la „Tot”, plus total pe fiecare lună).
@@ -67,6 +71,12 @@ Hartă: Natural Earth / world-atlas. Grafice: d3.js.
 
 ISTORIC VERSIUNI
 ----------------
+v1.6 (05.12.2026)
+- Blocare "doar internet": poți tăia internetul unei aplicații și lăsa
+  rețeaua locală (LAN) permisă. Eticheta "doar internet" / "tot blocat" de
+  lângă slider se schimbă dintr-un click; implicitul se alege în Setări >
+  Blocare. Regulile pe folder și regulile detaliate au aceeași opțiune.
+
 v1.5 (26.11.2026)
 - Blocare pe folder: toate programele (.exe) dintr-un folder și din
   subfoldere pierd internetul, intrare și ieșire. Programele noi apărute

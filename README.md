@@ -26,6 +26,7 @@ See every connection your PC makes on a live world map, cut any app off the inte
 - **Connections**: process, ports, domain, IP, city, country, state and speed.
 - **Rules** per app or for the whole PC: domain (subdomains included), IP / CIDR / range, country, ports, protocol and direction.
 - **Block a whole folder**: every program (.exe) in a folder and its subfolders loses internet access, and programs that appear in it later are blocked automatically. Handy for an unzipped tool you do not trust.
+- **Internet only, or everything**: when you turn an app off you can keep the local network (LAN) open and cut only the internet, for programs that look for their license on a server in your network. Switch it per app with the label next to the switch, or set the default in Settings.
 - **History**: traffic charts from one hour up to everything ever recorded, a by-month summary, the top apps, countries, destinations and ports, and an event log. It is kept forever by default, and stays small because old data is compacted.
 - **Panic button**: blocks all internet traffic while the local network keeps working.
 - Notification when an app goes online for the first time.

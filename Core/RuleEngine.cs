@@ -25,6 +25,8 @@ public sealed class Rule
     public int FwCount { get; set; }
     /// <summary>Doar pentru "folder": câte programe (.exe) a găsit regula în folder.</summary>
     public int FolderCount { get; set; }
+    /// <summary>true = blochează doar internetul (adrese publice); rețeaua locală (LAN) rămâne permisă. Valabil pentru "app", "folder" și reguli "custom" fără destinație.</summary>
+    public bool AllowLan { get; set; }
 }
 
 /// <summary>Păstrează regulile și le sincronizează cu Windows Firewall.</summary>
@@ -61,11 +63,19 @@ public sealed class RuleEngine
     }
 
     /// <summary>Folderele blocate (litere mici, cu  la sfârșit) – o aplicație din ele e blocată.</summary>
-    public List<string> BlockedFolders()
+    public List<(string Prefix, bool Lan)> BlockedFolders()
     {
         lock (_lock)
             return _rules.Where(r => r.Enabled && r.Kind == "folder" && r.AppPath != null)
-                         .Select(r => r.AppPath!.TrimEnd((char)92).ToLowerInvariant() + (char)92).ToList();
+                         .Select(r => (r.AppPath!.TrimEnd((char)92).ToLowerInvariant() + (char)92, r.AllowLan)).ToList();
+    }
+
+    /// <summary>Aplicațiile blocate prin slider: cheie → true dacă rețeaua locală rămâne permisă.</summary>
+    public Dictionary<string, bool> AppBlockModes()
+    {
+        lock (_lock)
+            return _rules.Where(r => r.Enabled && r.Kind == "app" && r.AppPath != null)
+                         .GroupBy(r => r.AppPath!.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().AllowLan);
     }
 
     /// <summary>Aplicații care au cel puțin o regulă custom activă.</summary>
@@ -78,7 +88,7 @@ public sealed class RuleEngine
 
     void Save() { lock (_lock) Json.Save(Paths.Rules, _rules); }
 
-    public void SetAppBlocked(string path, string name, bool block)
+    public void SetAppBlocked(string path, string name, bool block, bool allowLan = false)
     {
         Rule? applied = null;
         lock (_lock)
@@ -86,7 +96,7 @@ public sealed class RuleEngine
             var existing = _rules.FirstOrDefault(r => r.Kind == "app" && string.Equals(r.AppPath, path, StringComparison.OrdinalIgnoreCase));
             if (block)
             {
-                if (existing == null) { existing = new Rule { Kind = "app", AppPath = path, AppName = name, Direction = "both" }; _rules.Add(existing); }
+                if (existing == null) { existing = new Rule { Kind = "app", AppPath = path, AppName = name, Direction = "both", AllowLan = allowLan }; _rules.Add(existing); }
                 existing.Enabled = true;
                 applied = existing;
             }
@@ -94,6 +104,24 @@ public sealed class RuleEngine
         }
         Save(); Changed?.Invoke();
         RequestSync(applied);
+    }
+
+    /// <summary>Schimbă modul unei reguli: lan = true lasă rețeaua locală permisă (se taie doar internetul).</summary>
+    public bool SetRuleLan(string id, bool lan) => SetLan(r => r.Id == id, lan);
+    public bool SetAppLan(string path, bool lan) => SetLan(r => r.Kind == "app" && string.Equals(r.AppPath, path, StringComparison.OrdinalIgnoreCase), lan);
+
+    bool SetLan(Func<Rule, bool> pick, bool lan)
+    {
+        Rule? r;
+        lock (_lock)
+        {
+            r = _rules.FirstOrDefault(pick);
+            if (r == null || !(r.Kind == "app" || r.Kind == "folder" || (r.Kind == "custom" && r.Target == "any"))) return false;
+            r.AllowLan = lan;
+        }
+        Save(); Changed?.Invoke();
+        RequestSync(r.Enabled ? r : null);
+        return true;
     }
 
     public void Upsert(Rule r)
@@ -130,6 +158,7 @@ public sealed class RuleEngine
 
     static void Validate(Rule r)
     {
+        if (r.Kind == "custom" && r.Target != "any") r.AllowLan = false;
         if (r.Kind == "folder")
         {
             var err = CheckFolder(r.AppPath, out var full);
@@ -200,7 +229,7 @@ public sealed class RuleEngine
     {
         return r.Target switch
         {
-            "any" => true,
+            "any" => !(r.AllowLan && geo.Cc == "LAN"),
             "country" => string.Equals(geo.Cc, r.Value, StringComparison.OrdinalIgnoreCase),
             "domain" => (host != null && r.Value != null && DomainMatches(host, r.Value)) || r.ResolvedIps.Contains(ip.ToString()),
             "ip" => IpMatches(r.Value ?? "", ip),
@@ -406,7 +435,7 @@ public sealed class RuleEngine
                 if (ranges.Count == 0) throw new Exception(L.T("Nu am intervale IP pentru țara ", "No IP ranges for country ") + r.Value + L.T(" (baza geo lipsește?)", " (is the geo database missing?)"));
                 addrChunks = Chunk(ranges, 1000);
                 break;
-            default: addrChunks = new() { null }; break;
+            default: addrChunks = new() { r.AllowLan ? FirewallService.InternetRanges : null }; break;
         }
         // regulă pe folder: câte un filtru pentru fiecare .exe (WFP nu are wildcard pe cale)
         bool folder = r.Kind == "folder";

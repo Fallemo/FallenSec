@@ -301,3 +301,10 @@ tr.expand td{background:#0b1222!important;padding:0}
 /* v1.4 – istoric: încărcare */
 #view-history.loading .kpis, #view-history.loading .card{opacity:.5;transition:opacity .2s}
 #view-history.loading #histRange{cursor:progress}
+/* v1.6 – blocare „doar internet” (LAN permis) */
+.sw-cell{display:flex;flex-direction:column;align-items:center;gap:4px}
+.lanpill{display:inline-block;font:inherit;font-size:10.5px;line-height:1;padding:3px 9px;border-radius:999px;border:1px solid rgba(239,68,68,.55);background:rgba(239,68,68,.14);color:#fca5a5;cursor:pointer;white-space:nowrap}
+.lanpill:hover{filter:brightness(1.2)}
+.lanpill.on{border-color:rgba(34,197,94,.6);background:rgba(34,197,94,.14);color:#86efac}
+span.lanpill{cursor:default} span.lanpill:hover{filter:none}
+.rule .lanpill{margin-right:8px;flex:none}

@@ -123,7 +123,15 @@ public sealed class MainWindow : Window
                     break;
                 case "toggleApp":
                     if (!_engine.IsAdmin) { Toast(L.T("Pentru blocare, pornește FallenSec ca administrator.", "To block apps, run FallenSec as administrator."), "error"); break; }
-                    _engine.SetAppBlocked(S("key"), B("block"));
+                    _engine.SetAppBlocked(S("key"), B("block"), m.TryGetProperty("lan", out var lanV) && (lanV.ValueKind == JsonValueKind.True || lanV.ValueKind == JsonValueKind.False) ? lanV.GetBoolean() : null);
+                    break;
+                case "appLan":
+                    if (!_engine.IsAdmin) { Toast(L.T("Necesită administrator.", "Requires administrator."), "error"); break; }
+                    _engine.SetAppLan(S("key"), B("lan"));
+                    break;
+                case "ruleLan":
+                    if (!_engine.IsAdmin) { Toast(L.T("Necesită administrator.", "Requires administrator."), "error"); break; }
+                    _engine.Rules.SetRuleLan(S("id"), B("lan"));
                     break;
                 case "saveRule":
                     if (!_engine.IsAdmin) { Toast(L.T("Pentru reguli, pornește FallenSec ca administrator.", "To use rules, run FallenSec as administrator."), "error"); break; }
@@ -151,7 +159,7 @@ public sealed class MainWindow : Window
                     bool startupChanged = st.StartWithWindows != ns.StartWithWindows;
                     bool homeChanged = st.HomeAuto != ns.HomeAuto || st.HomeLat != ns.HomeLat || st.HomeLon != ns.HomeLon;
                     st.StartWithWindows = ns.StartWithWindows; st.StartMinimized = ns.StartMinimized; st.CloseToTray = ns.CloseToTray; st.MinimizeToTray = ns.MinimizeToTray;
-                    st.NotifyNewApps = ns.NotifyNewApps; st.ShowLan = ns.ShowLan; st.HistoryDays = Math.Clamp(ns.HistoryDays, 0, 36500);
+                    st.BlockKeepsLan = ns.BlockKeepsLan; st.NotifyNewApps = ns.NotifyNewApps; st.ShowLan = ns.ShowLan; st.HistoryDays = Math.Clamp(ns.HistoryDays, 0, 36500);
                     st.HomeAuto = ns.HomeAuto; st.HomeLat = ns.HomeLat; st.HomeLon = ns.HomeLon; st.HomeCity = ns.HomeCity;
                     st.AutoUpdateCheck = ns.AutoUpdateCheck;
                     st.Save();
